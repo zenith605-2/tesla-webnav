@@ -16,3 +16,4 @@ data/feedback/
 .naver_secret
 .ev_key
 .venv/
+.data_key
