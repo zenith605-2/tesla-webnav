@@ -2,6 +2,10 @@ name = "tsnavi-relay"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 
+# 12/03: 홍콩(HKG) 지점에서 티맵·카카오로 나가는 연결이 절반쯤 멈춤(도쿄·오사카는 정상) → 중계를 도쿄 쪽에서 실행
+[placement]
+region = "aws:ap-northeast-1"
+
 # 의견·주행 기록 저장소 (id 는 kv namespace create 후 채움)
 [[kv_namespaces]]
 binding = "KV"

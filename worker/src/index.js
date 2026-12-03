@@ -94,6 +94,24 @@ function count(env, ctx, k, dkey) {
   const stub = env.CNT.get(env.CNT.idFromName('day'));
   ctx.waitUntil(stub.fetch('https://cnt/inc?d=' + (dkey || kst().slice(0, 10)) + '&k=' + k).catch(() => {}));
 }
+// 12/03: 원 서버(티맵·카카오·네이버)로 나가는 연결이 가끔 20초 넘게 멈춤 → 2.5초 답이 없으면 하나 더 보내고(최대 3개) 먼저 온 답을 쓴다. onSend 는 보낼 때마다 불려 한도를 센다
+async function hfetch(u, init, onSend) {
+  const acs = [], timers = [];
+  const one = async () => {
+    const ac = new AbortController(); acs.push(ac);
+    if (onSend) onSend();
+    const r = await fetch(u, { ...init, signal: ac.signal });
+    const buf = await r.arrayBuffer();
+    return { r, buf, ac };
+  };
+  const later = (ms) => new Promise((ok, no) => { timers.push(setTimeout(() => one().then(ok, no), ms)); });
+  const end = new Promise((ok, no) => { timers.push(setTimeout(() => no(new Error('timeout')), 12000)); });
+  try {
+    const w = await Promise.race([Promise.any([one(), later(2500), later(5000)]), end]);
+    for (const a of acs) if (a !== w.ac) a.abort();
+    return { status: w.r.status, ok: w.r.ok, ct: w.r.headers.get('content-type'), buf: w.buf };
+  } catch (e) { for (const a of acs) a.abort(); throw e; } finally { timers.forEach(clearTimeout); }
+}
 // 네이버는 넘으면 요금이 나가므로 '달' 단위로 세서 5만에서 멈춘다 (무료 월 6만)
 const NAVER_MONTH = 50000;
 async function naverUsed(env) {
@@ -346,9 +364,9 @@ export default {
       } catch { /* 카운터 실패해도 진행 */ }
       const q = new URLSearchParams();
       for (const k of ['origin', 'destination', 'waypoints', 'priority', 'car_fuel', 'avoid', 'alternatives', 'road_details', 'summary']) { const v = url.searchParams.get(k); if (v) q.set(k, v); }
-      count(env, ctx, 'kakao');
-      const r = await fetch('https://apis-navi.kakaomobility.com/v1/directions?' + q, { headers: { Authorization: 'KakaoAK ' + env.KAKAO_KEY } });
-      return new Response(await r.arrayBuffer(), { status: r.status, headers: { ...h, 'Content-Type': 'application/json' } });
+      let r;
+      try { r = await hfetch('https://apis-navi.kakaomobility.com/v1/directions?' + q, { headers: { Authorization: 'KakaoAK ' + env.KAKAO_KEY } }, () => count(env, ctx, 'kakao')); } catch { return json({ error: '원 서버에 연결하지 못했습니다' }, 502, h); }
+      return new Response(r.buf, { status: r.status, headers: { ...h, 'Content-Type': 'application/json' } });
     }
 
     // 네이버 클라우드 Directions 5 (비밀 값 NAVER_ID·NAVER_SECRET). 달마다 5만에서 멈춤 → 요금 0원
@@ -358,9 +376,9 @@ export default {
       if ((await naverUsed(env)) >= NAVER_MONTH * (isOwner(req, env) ? 1 : PUBLIC_SHARE)) return json({ error: BUSY, busy: 1 }, 429, h);
       const q = new URLSearchParams();
       for (const k of ['start', 'goal', 'waypoints', 'option', 'cartype', 'fueltype', 'lang']) { const v = url.searchParams.get(k); if (v) q.set(k, v); }
-      count(env, ctx, 'naver', kst().slice(0, 7));
-      const r = await fetch('https://maps.apigw.ntruss.com/map-direction/v1/driving?' + q, { headers: { 'x-ncp-apigw-api-key-id': env.NAVER_ID, 'x-ncp-apigw-api-key': env.NAVER_SECRET } });
-      return new Response(await r.arrayBuffer(), { status: r.status, headers: { ...h, 'Content-Type': 'application/json' } });
+      let r;
+      try { r = await hfetch('https://maps.apigw.ntruss.com/map-direction/v1/driving?' + q, { headers: { 'x-ncp-apigw-api-key-id': env.NAVER_ID, 'x-ncp-apigw-api-key': env.NAVER_SECRET } }, () => count(env, ctx, 'naver', kst().slice(0, 7))); } catch { return json({ error: '원 서버에 연결하지 못했습니다' }, 502, h); }
+      return new Response(r.buf, { status: r.status, headers: { ...h, 'Content-Type': 'application/json' } });
     }
 
     if (path.startsWith('tmap/')) {
@@ -380,12 +398,11 @@ export default {
         if (hit2) return new Response(await hit2.arrayBuffer(), { status: 200, headers: { ...h, 'Content-Type': 'application/json' } });
       }
       try {
-        const r = await fetch('https://apis.openapi.sk.com/tmap/' + p + url.search, init);
-        if (p === 'routes' || p === 'routes/prediction') count(env, ctx, 'routes');
-        else if (p === 'road/matchToRoads500') count(env, ctx, 'match');
-        if (ck2 && r.ok) { const buf = await r.arrayBuffer(); await caches.default.put(ck2, new Response(buf, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=600' } })); return new Response(buf, { status: 200, headers: { ...h, 'Content-Type': 'application/json' } }); }
+        const ckey = p === 'routes' || p === 'routes/prediction' ? 'routes' : p === 'road/matchToRoads500' ? 'match' : '';
+        const r = await hfetch('https://apis.openapi.sk.com/tmap/' + p + url.search, init, () => { if (ckey) count(env, ctx, ckey); });
+        if (ck2 && r.ok) { const buf = r.buf; await caches.default.put(ck2, new Response(buf, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=600' } })); return new Response(buf, { status: 200, headers: { ...h, 'Content-Type': 'application/json' } }); }
         if (r.status === 204 || r.status === 304) return new Response(null, { status: 204, headers: h });
-        return new Response(await r.arrayBuffer(), { status: r.status, headers: { ...h, 'Content-Type': r.headers.get('content-type') || 'application/json' } });
+        return new Response(r.buf, { status: r.status, headers: { ...h, 'Content-Type': r.ct || 'application/json' } });
       } catch { return json({ error: '원 서버에 연결하지 못했습니다' }, 502, h); }
     }
     return json({ error: '없는 경로' }, 404, h);
