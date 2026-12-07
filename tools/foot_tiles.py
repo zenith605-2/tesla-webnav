@@ -137,7 +137,8 @@ class H(osmium.SimpleHandler):
         if t.get('highway') == 'footway' and t.get('surface') in ('dirt', 'ground', 'earth', 'grass', 'mud', 'sand', 'rock'): k = 5
         if k in (2, 3, 4, 6) and in_complex(t, p): k = 7
         elif k in (2, 3, 4, 5, 6) and mountain(t, p): k = 10
-        elif k in (3, 4): k = green(t, p) or k  # 흙길·산길(5)은 공원 안이어도 공원길로 올리지 않는다
+        elif k in (3, 4): k = green(t, p) or k
+        elif k == 5 and green(t, p) == 9: k = 9  # 하천 옆 오솔길은 포장 정보가 없어도 하천길 (분당천·탄천), 공원 안 흙길은 그대로 5
         ways.append((k, p))
         for i, q in enumerate(p): use[q[0]] += 1 if 0 < i < len(p) - 1 else 2
 
