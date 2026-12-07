@@ -5,7 +5,7 @@ OSM(data/osm/south-korea-latest.osm.pbf) 을 교차점에서 잘라 0.05도 칸�
        4 포장 산책·자전거길(cycleway, 포장된 path) 5 비포장·산길(track, 포장 정보 없는 path) 6 계단
        7 아파트 단지 안 길(12/07: 단지 경계(landuse=residential 아파트) 안이거나 아파트 건물 2채 이상이 30m 안에 붙은
          이름 없는 서비스·보행로. 코스가 남의 단지 사이로 가지 않게 앱이 크게 피한다)
-       8 공원길(12/07: 공원(leisure=park·garden, landuse=recreation_ground) 안의 보행로·산책로·자전거길·흙길)
+       8 공원길(12/07: 공원(leisure=park·garden, landuse=recreation_ground) 안의 포장·보행로. 봉우리가 있는 공원·숲 속 길·흙길은 뺌)
        9 하천길(강·이름 있는 하천에서 60m 안의 보행로·산책로·자전거길. 탄천처럼 달리기 좋은 길)
          앱은 8·9 를 가장 먼저 고르고, 사용자가 공원·하천·도심 중 고르면 그쪽을 더 고른다
   고속도로·자동차 전용·사유지·보행 금지는 뺌. OSM 이라 출처 표시 필요.
@@ -25,11 +25,14 @@ K = {'trunk': 0, 'primary': 0, 'primary_link': 0, 'secondary': 1, 'secondary_lin
      'footway': 3, 'pedestrian': 3, 'path': 4, 'cycleway': 4, 'bridleway': 4, 'track': 5, 'steps': 6}
 NO = {'no', 'private'}
 ways, use = [], defaultdict(int)
-apt_area, apt_bld, parks, rivers = [], [], [], []
+apt_area, apt_bld, parks, rivers, woods, peaks = [], [], [], [], [], []
 
 
 class A(osmium.SimpleHandler):
     # 아파트 단지 경계와 아파트 건물, 공원, 강·하천 (위경도 그대로, 거리는 대략 도 단위로 잰다)
+    def node(self, n):
+        if n.tags.get('natural') == 'peak': peaks.append(Point(n.location.lon, n.location.lat))
+
     def way(self, w):
         t = w.tags
         if t.get('waterway') in ('river', 'canal') or (t.get('waterway') == 'stream' and t.get('name')):
@@ -40,6 +43,15 @@ class A(osmium.SimpleHandler):
 
     def area(self, a):
         t = a.tags; n = t.get('name', '')
+        if t.get('natural') == 'wood' or t.get('landuse') == 'forest':
+            try:
+                for o in a.outer_rings():
+                    ring = [(x.lon, x.lat) for x in o]
+                    if len(ring) >= 4:
+                        g = Polygon(ring)
+                        if g.is_valid: woods.append(g)
+            except Exception: pass
+            return
         if t.get('leisure') in ('park', 'garden') or t.get('landuse') == 'recreation_ground':
             try:
                 for o in a.outer_rings():
@@ -63,7 +75,11 @@ class A(osmium.SimpleHandler):
 
 A().apply_file(PBF, locations=True)
 print('단지', len(apt_area), '아파트 건물', len(apt_bld), '공원', len(parks), '강·하천', len(rivers))
-T_AREA, T_BLD, T_PARK, T_RIV = STRtree(apt_area), STRtree(apt_bld), STRtree(parks), STRtree(rivers)
+# 산이 든 공원(봉우리가 안이나 300m 안에 있는 공원)은 공원길로 치지 않는다 (12/07 "이건 산인데?" 불곡산)
+T_PEAK = STRtree(peaks)
+parks = [g for g in parks if not any(peaks[i].distance(g) < 0.003 for i in T_PEAK.query(g.buffer(0.003)))]
+print('산 아닌 공원', len(parks), '숲', len(woods), '봉우리', len(peaks))
+T_AREA, T_BLD, T_PARK, T_RIV, T_WOOD = STRtree(apt_area), STRtree(apt_bld), STRtree(parks), STRtree(rivers), STRtree(woods)
 
 
 def green(t, p):
@@ -71,6 +87,7 @@ def green(t, p):
     if t.get('highway') not in ('footway', 'path', 'cycleway', 'pedestrian', 'track', 'bridleway') or t.get('footway') in ('sidewalk', 'crossing'): return 0
     m = p[len(p) // 2]; pt = Point(m[2] / 1e5, m[1] / 1e5)
     if any(rivers[i].distance(pt) < 0.0006 for i in T_RIV.query(pt.buffer(0.0007))): return 9
+    if any(woods[i].contains(pt) for i in T_WOOD.query(pt)): return 0  # 숲 속 길은 산길로 둔다
     for i in T_PARK.query(pt):
         if parks[i].contains(pt): return 8
     return 0
@@ -102,7 +119,7 @@ class H(osmium.SimpleHandler):
             k = 4 if paved else 5
         if t.get('highway') == 'footway' and t.get('surface') in ('dirt', 'ground', 'earth', 'grass', 'mud', 'sand', 'rock'): k = 5
         if k in (2, 3, 4, 6) and in_complex(t, p): k = 7
-        elif k in (3, 4, 5): k = green(t, p) or k
+        elif k in (3, 4): k = green(t, p) or k  # 흙길·산길(5)은 공원 안이어도 공원길로 올리지 않는다
         ways.append((k, p))
         for i, q in enumerate(p): use[q[0]] += 1 if 0 < i < len(p) - 1 else 2
 
