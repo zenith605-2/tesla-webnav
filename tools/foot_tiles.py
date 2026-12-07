@@ -5,8 +5,9 @@ OSM(data/osm/south-korea-latest.osm.pbf) 을 교차점에서 잘라 0.05도 칸�
        4 포장 산책·자전거길(cycleway, 포장된 path) 5 비포장·산길(track, 포장 정보 없는 path) 6 계단
        7 아파트 단지 안 길(12/07: 단지 경계(landuse=residential 아파트) 안이거나 아파트 건물 2채 이상이 30m 안에 붙은
          이름 없는 서비스·보행로. 코스가 남의 단지 사이로 가지 않게 앱이 크게 피한다)
-       8 공원·하천길(12/07: 공원(leisure=park·garden, landuse=recreation_ground) 안이거나 이름 있는 강·하천에서 60m 안의
-         보행로·산책로·자전거길·흙길. 탄천처럼 달리기 좋은 길이라 앱이 가장 먼저 고른다)
+       8 공원길(12/07: 공원(leisure=park·garden, landuse=recreation_ground) 안의 보행로·산책로·자전거길·흙길)
+       9 하천길(강·이름 있는 하천에서 60m 안의 보행로·산책로·자전거길. 탄천처럼 달리기 좋은 길)
+         앱은 8·9 를 가장 먼저 고르고, 사용자가 공원·하천·도심 중 고르면 그쪽을 더 고른다
   고속도로·자동차 전용·사유지·보행 금지는 뺌. OSM 이라 출처 표시 필요.
 실행: .venv/bin/python tools/foot_tiles.py <out 폴더>
 """
@@ -66,12 +67,13 @@ T_AREA, T_BLD, T_PARK, T_RIV = STRtree(apt_area), STRtree(apt_bld), STRtree(park
 
 
 def green(t, p):
-    # 공원 안이거나 강·하천 60m 안의 보행로·산책로 (보도·횡단보도는 뺌)
-    if t.get('highway') not in ('footway', 'path', 'cycleway', 'pedestrian', 'track', 'bridleway') or t.get('footway') in ('sidewalk', 'crossing'): return False
+    # 하천 60m 안이면 9, 공원 안이면 8, 아니면 0 (보도·횡단보도는 뺌)
+    if t.get('highway') not in ('footway', 'path', 'cycleway', 'pedestrian', 'track', 'bridleway') or t.get('footway') in ('sidewalk', 'crossing'): return 0
     m = p[len(p) // 2]; pt = Point(m[2] / 1e5, m[1] / 1e5)
+    if any(rivers[i].distance(pt) < 0.0006 for i in T_RIV.query(pt.buffer(0.0007))): return 9
     for i in T_PARK.query(pt):
-        if parks[i].contains(pt): return True
-    return any(rivers[i].distance(pt) < 0.0006 for i in T_RIV.query(pt.buffer(0.0007)))
+        if parks[i].contains(pt): return 8
+    return 0
 INNER = {'service', 'footway', 'path', 'pedestrian', 'living_street', 'residential', 'unclassified', 'steps'}
 
 
@@ -100,7 +102,7 @@ class H(osmium.SimpleHandler):
             k = 4 if paved else 5
         if t.get('highway') == 'footway' and t.get('surface') in ('dirt', 'ground', 'earth', 'grass', 'mud', 'sand', 'rock'): k = 5
         if k in (2, 3, 4, 6) and in_complex(t, p): k = 7
-        elif k in (3, 4, 5) and green(t, p): k = 8
+        elif k in (3, 4, 5): k = green(t, p) or k
         ways.append((k, p))
         for i, q in enumerate(p): use[q[0]] += 1 if 0 < i < len(p) - 1 else 2
 
