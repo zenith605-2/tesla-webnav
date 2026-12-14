@@ -24,6 +24,9 @@ def main(out_path):
     raw = load_raw()
     dp = ROOT / 'tools/cam_dir.json'
     DIR = json.load(open(dp)) if dp.exists() else {}
+    # 경찰청 정보공개 답변(12/15): 표시 1=양방향 단속, 2=후면 단속 (tools/police_flags.py). 있으면 9번째 칸
+    pp = ROOT / 'tools/cam_police.json'
+    POL = json.load(open(pp, encoding='utf-8')) if pp.exists() else {}
     out, seen = [], set()
     for x in raw:
         try:
@@ -54,6 +57,9 @@ def main(out_path):
         seen.add(key)
         road = (x.get('ROAD_ROUTE_NM') or '').strip().replace(' ', '')
         out.append([round(la, 5), round(lo, 5), lim, kind, sec, zone, road, DIR.get(f'{round(la, 5)},{round(lo, 5)}', x.get('DIRX', -1))])
+        pf = [q[2] for q in POL.get((x.get('MNLSS_REGLT_CAMERA_MANAGE_NO') or '').strip(), []) if abs(q[0] - la) < 0.0005 and abs(q[1] - lo) < 0.0006]
+        if pf:
+            out[-1].append(pf[0])
     # 주행 기록으로 배운 방향(tools/learn_dir.py → cam_learned.json): 방향 모르는(-1) 카메라에만 (11/22)
     lp = ROOT / 'tools/cam_learned.json'
     LEARN = json.load(open(lp)) if lp.exists() else {}
