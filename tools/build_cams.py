@@ -95,6 +95,9 @@ def main(out_path):
             for c in same:  # 직접 확인한 방향이 있으면 그걸로 (예: 로드뷰로 본 옥정로2길 서쪽 전용)
                 if e.get('dir', -1) >= 0:
                     c[7] = e['dir']
+                if e.get('override'):  # 직접 확인으로 덮은 카메라도 표시 4 (12/15)
+                    if len(c) > 8: c[8] |= 4
+                    else: c.append(4)
             continue
         out.append([e['la'], e['lo'], e['lim'], e.get('kind', 'S'), 0, e.get('zone', 0), e.get('road', ''), e.get('dir', -1), 4])  # 4 = 직접 확인(주인 차 아이나비 대조에서도 남김, 12/15)
     # 도로공사 구간단속(tools/cam_ex_sec.json, tools/ex_section.py 가 만듦): 경찰청 자료에 같은 방향 구간 시작/끝이 1.5km 안에 생기면 자동으로 빠짐 (11/22)
