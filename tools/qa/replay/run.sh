@@ -18,7 +18,7 @@ rows.sort(key=lambda r:r[0])
 out=[];lt=0
 for r in rows:
     if r[0]-lt>=500: out.append(r); lt=r[0]
-json.dump(out,open(f'/Users/zenith/Game_Project/zenithworks/tsnavi/_rep_{sid}.json','w'))
+json.dump(out,open(f'/Users/zenith/Game_Project/zenithworks/tesnavi/_rep_{sid}.json','w'))
 print('rows',len(out))
 EOF
 JS=$(python3 -c "
@@ -30,7 +30,7 @@ cd $ZW && (python3 -m http.server 8813 >/dev/null 2>&1 &) ; sleep 1
 CH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 "$CH" --headless=new --remote-debugging-port=9334 --user-data-dir=$S/prof_$SID --window-size=1280,800 about:blank >/dev/null 2>&1 &
 sleep 2
-timeout 1500 node $TW/tools/qa/cdp_test.mjs "http://localhost:8813/tsnavi/index.html?nocache=$RANDOM" $S $S/rep_${SID}_${NAV}.json > $S/out_${SID}_${NAV}.txt 2>&1 || true
+timeout 1500 node $TW/tools/qa/cdp_test.mjs "http://localhost:8813/tesnavi/index.html?nocache=$RANDOM" $S $S/rep_${SID}_${NAV}.json > $S/out_${SID}_${NAV}.txt 2>&1 || true
 pkill -f "remote-debugging-port=9334" || true
 pkill -f "http.server 8813" || true
 python3 $TW/tools/qa/replay/analyze.py $SID $NAV

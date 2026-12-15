@@ -1,6 +1,6 @@
 (async function(){
   var b=[].slice.call(document.querySelectorAll('button')).find(function(x){return x.textContent.indexOf('확인하고 시작')>=0});if(b)b.click();
-  var F=__F__,rows=await (await fetch('/tsnavi/_rep___SID__.json')).json();
+  var F=__F__,rows=await (await fetch('/tesnavi/_rep___SID__.json')).json();
   window.REP={al:{},err:[]};addEventListener('error',function(e){REP.err.push(String(e.message))});
   window.NOLIM=1;
   if(__NAV__){var L=rows[rows.length-1];onFix(rows[0][1],rows[0][2],5,rows[0][4],0,Date.now());startNav({name:'끝',la:L[1],lo:L[2]});await new Promise(function(r){setTimeout(r,8000)});$('rtGo').click();await new Promise(function(r){setTimeout(r,3000)})}
