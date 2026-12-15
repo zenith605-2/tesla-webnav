@@ -42,8 +42,8 @@ class MainActivity : Activity() {
     private fun refresh() {
         val on = RecService.running
         btn.text = if (on) "기록 끝내기" else "기록 시작"
-        status.text = if (on) "기록 중\n화면 ${RecService.frames}장 · GPS ${RecService.fixes}개\n\n네이버지도로 돌아가 안내를 켜세요" else
-            "네이버지도와 함께 켜 두면\n화면 2초마다·GPS 1초마다 기록합니다\n\n시작 후 '전체 화면'을 고르세요" + (RecService.lastDir?.let { "\n\n마지막 기록: $it" } ?: "")
+        status.text = if (on) "기록 중\n화면 ${RecService.frames}장 · GPS ${RecService.fixes}개\n서버 전송 ${RecService.sent}번" + (if (RecService.sendErr.isNotEmpty()) " (실패: ${RecService.sendErr})" else "") + "\n\n네이버지도로 돌아가 안내를 켜세요" else
+            "네이버지도와 함께 켜 두면\n화면 글자와 GPS 를 1분마다 서버로 보냅니다\n\n시작 후 '전체 화면'을 고르세요" + (RecService.lastDir?.let { "\n\n마지막 기록: $it" } ?: "")
         ui.removeCallbacksAndMessages(null)
         ui.postDelayed({ refresh() }, 1000)
     }

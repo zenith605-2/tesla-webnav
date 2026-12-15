@@ -293,6 +293,16 @@ export default {
       return json({ ok: true }, 200, h);
     }
 
+    if (path === 'rec' && req.method === 'POST') {
+      // 12/15 navrec 앱(다른 폰에서 네이버지도와 같이 켜 둠): 1분마다 화면 묶음(JPEG base64)+GPS. 개발 키만, 30일 보관
+      if (!(env.LOG && req.headers.get('x-log') === env.LOG)) return json({ error: 'forbidden' }, 403, h);
+      const body = await req.text();
+      if (body.length > 5000000) return json({ error: 'too big' }, 413, h);
+      const sid = (url.searchParams.get('sid') || 'x').replace(/[^a-z0-9_-]/gi, '').slice(0, 24), n = (url.searchParams.get('n') || '0').replace(/[^0-9]/g, '').slice(0, 6), t = kst();
+      await env.KV.put(`rec/${t.slice(0, 10)}/${sid}/${n.padStart(5, '0')}`, body, { expirationTtl: 60 * 60 * 24 * 30 });
+      return json({ ok: true }, 200, h);
+    }
+
     if (path === 'inc') {
       if (!env.TMAP_KEY) return json({ error: '서버에 티맵 키가 없습니다' }, 503, h);
       const la = Math.round(Number(url.searchParams.get('lat')) * 5) / 5, lo = Math.round(Number(url.searchParams.get('lon')) * 5) / 5;
