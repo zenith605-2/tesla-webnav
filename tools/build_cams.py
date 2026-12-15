@@ -96,7 +96,7 @@ def main(out_path):
                 if e.get('dir', -1) >= 0:
                     c[7] = e['dir']
             continue
-        out.append([e['la'], e['lo'], e['lim'], e.get('kind', 'S'), 0, e.get('zone', 0), e.get('road', ''), e.get('dir', -1)])
+        out.append([e['la'], e['lo'], e['lim'], e.get('kind', 'S'), 0, e.get('zone', 0), e.get('road', ''), e.get('dir', -1), 4])  # 4 = 직접 확인(주인 차 아이나비 대조에서도 남김, 12/15)
     # 도로공사 구간단속(tools/cam_ex_sec.json, tools/ex_section.py 가 만듦): 경찰청 자료에 같은 방향 구간 시작/끝이 1.5km 안에 생기면 자동으로 빠짐 (11/22)
     xp = ROOT / 'tools/cam_ex_sec.json'
     def _d(a, b, c, d):
