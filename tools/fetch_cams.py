@@ -15,9 +15,17 @@ HEAD = {'User-Agent': 'Mozilla/5.0', 'Referer': f'{BASE}/data/{PK}/standard.do',
 
 
 def get(url):
-    req = urllib.request.Request(url, headers=HEAD)
-    with urllib.request.urlopen(req, timeout=120) as r:
-        return json.load(r)
+    # 12/14~15 data.go.kr 가 GitHub 러너 연결을 가끔 끊음(RemoteDisconnected) → 5번까지 쉬었다 다시
+    for i in range(5):
+        try:
+            req = urllib.request.Request(url, headers=HEAD)
+            with urllib.request.urlopen(req, timeout=120) as r:
+                return json.load(r)
+        except Exception as e:
+            if i == 4:
+                raise
+            print('다시 시도', i + 1, type(e).__name__)
+            time.sleep(20 * (i + 1))
 
 
 def main():
