@@ -72,6 +72,17 @@ class RecService : Service(), LocationListener {
     private val ocr by lazy { TextRecognition.getClient(KoreanTextRecognizerOptions.Builder().build()) }
     private var lastText = ""
     private var lastImg = 0L
+    // 12/15 사용자 '매번 중지 눌러야 해?': 10분 동안 50m 안에 머물면(주차) 남은 것 보내고 스스로 끝냄. GPS 가 10분 안 와도(지하 주차장) 끝냄
+    private var anchorLa = 0.0
+    private var anchorLo = 0.0
+    private var anchorT = 0L
+    private var lastFixT = 0L
+    private fun parkCheck() {
+        if (!running) return
+        val now = System.currentTimeMillis()
+        if ((anchorT > 0 && now - anchorT > 10 * 60_000L) || (lastFixT > 0 && now - lastFixT > 10 * 60_000L)) { stopSelf(); return }
+        h?.postDelayed(::parkCheck, 30_000)
+    }
     private var sid = ""
     private var batchN = 0
     // 보낼 것 (잠금: this)
@@ -113,6 +124,8 @@ class RecService : Service(), LocationListener {
         vd = p.createVirtualDisplay("navrec", W, hgt, dm.densityDpi * W / dm.widthPixels,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, r.surface, null, h)
         h!!.postDelayed(::shot, 1500)
+        lastFixT = System.currentTimeMillis(); anchorT = 0L
+        h!!.postDelayed(::parkCheck, 30_000)
 
         val lm = getSystemService(LocationManager::class.java)
         lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this, thread!!.looper)
@@ -179,6 +192,10 @@ class RecService : Service(), LocationListener {
     }
 
     override fun onLocationChanged(l: Location) {
+        val now = System.currentTimeMillis(); lastFixT = now
+        val dd = FloatArray(1)
+        if (anchorT == 0L) { anchorLa = l.latitude; anchorLo = l.longitude; anchorT = now }
+        else { Location.distanceBetween(anchorLa, anchorLo, l.latitude, l.longitude, dd); if (dd[0] > 50f) { anchorLa = l.latitude; anchorLo = l.longitude; anchorT = now } }
         try {
             gps?.write("${l.time},${"%.6f".format(Locale.US, l.latitude)},${"%.6f".format(Locale.US, l.longitude)},${l.accuracy.toInt()}," +
                 "${if (l.hasBearing()) l.bearing.toInt() else ""},${if (l.hasSpeed()) "%.1f".format(Locale.US, l.speed) else ""}\n")

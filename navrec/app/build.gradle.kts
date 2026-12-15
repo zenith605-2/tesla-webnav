@@ -10,8 +10,8 @@ android {
         applicationId = "app.zenith.navrec"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.2.0"
+        versionCode = 2
+        versionName = "0.3.0"
         // 개발용 주행 기록 키: 커밋하지 않는 ../.log_token 에서 빌드할 때만 읽음
         val tok = rootProject.file("../.log_token").let { if (it.exists()) it.readText().trim() else "" }
         buildConfigField("String", "LOG_TOKEN", "\"" + tok + "\"")
