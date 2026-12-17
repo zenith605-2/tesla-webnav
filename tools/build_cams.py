@@ -83,6 +83,10 @@ def main(out_path):
                 c[7] = int(v)
             keep.append(c)
         out = keep
+    # 같은 자리 겹친 줄 중 실제와 다른 속도 줄 빼기(tools/cam_drop.json [[위도,경도,제한],...], 실차 확인분만, 12/17)
+    dp = ROOT / 'tools/cam_drop.json'
+    DROP = {(round(a, 5), round(b, 5), l) for a, b, l in (json.load(open(dp)) if dp.exists() else [])}
+    out = [c for c in out if (c[0], c[1], c[2]) not in DROP]
     # 직접 확인한 카메라(tools/cam_extra.json): 경찰청 자료에 아직 없는 새 카메라. 같은 자리(30m)·같은 속도가 자료에 들어오면 자동으로 빠짐 (11/22)
     ep = ROOT / 'tools/cam_extra.json'
     for e in (json.load(open(ep, encoding='utf-8')) if ep.exists() else []):
