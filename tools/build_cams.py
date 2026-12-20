@@ -114,12 +114,45 @@ def main(out_path):
             continue
         out.append([e['la'], e['lo'], e['lim'], 'S', e['sec'], 0, e['road'], e['dir']]); nx += 1
     print('도로공사 구간단속 추가', nx)
+    n0 = len(out); out = dedupe(out); print('겹친 줄 합침', n0 - len(out))
     body = json.dumps(out, separators=(',', ':'))
     Path(out_path).write_text(body, encoding='utf-8')
     ref = max((x.get('REFERENCE_DATE') or '') for x in raw)
     ver = {'ver': hashlib.sha1(body.encode()).hexdigest()[:10], 'ref': ref, 'count': len(out)}
     Path(out_path).with_name('cams-ver.json').write_text(json.dumps(ver), encoding='utf-8')
     print(len(raw), '->', len(out), 'cameras,', Path(out_path).stat().st_size // 1024, 'KB', ver)
+
+
+def dedupe(out):
+    """같은 자리(15m)·같은 속도·같은 종류·같은 구간 종류·방향 같거나 모름인 줄은 하나만 (12/21 실차 '카메라 아이콘 2개': 공공 자료에 차로별·도로 이름만 다른 줄이 겹쳐 1,245쌍).
+    방향을 아는 줄을 남기고, 8번 칸 표시(양방향·후면·직접 확인)는 합친다."""
+    G = {}
+    for i, c in enumerate(out):
+        G.setdefault((int(c[0] * 500), int(c[1] * 500)), []).append(i)
+    drop = set()
+    for i, c in enumerate(out):
+        if i in drop:
+            continue
+        for a in (-1, 0, 1):
+            for b in (-1, 0, 1):
+                for j in G.get((int(c[0] * 500) + a, int(c[1] * 500) + b), []):
+                    if j <= i or j in drop:
+                        continue
+                    o = out[j]
+                    if o[2] != c[2] or o[3] != c[3] or o[4] != c[4]:
+                        continue
+                    if math.hypot((c[0] - o[0]) * 111320, (c[1] - o[1]) * 111320 * math.cos(math.radians(c[0]))) >= 15:
+                        continue
+                    if c[7] >= 0 and o[7] >= 0 and abs((c[7] - o[7] + 180) % 360 - 180) >= 30:
+                        continue
+                    if c[7] < 0 <= o[7]:
+                        c[7] = o[7]
+                    fl = (c[8] if len(c) > 8 else 0) | (o[8] if len(o) > 8 else 0)
+                    if fl:
+                        if len(c) > 8: c[8] = fl
+                        else: c.append(fl)
+                    drop.add(j)
+    return [c for i, c in enumerate(out) if i not in drop]
 
 
 if __name__ == '__main__':
